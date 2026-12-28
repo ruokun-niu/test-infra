@@ -1,13 +1,13 @@
-# TEMPORARY: nightly building_comfort E2E and throughput run against the
-# computation graph branches.
+# TEMPORARY: nightly building_comfort E2E and throughput run against `main-cg`.
 #
-# Delete this file once that work merges into main in drasi-core, drasi-server
+# Delete this file once main-cg merges into main in drasi-core, drasi-server
 # and test-infra; nightly.yml covers main.
 #
-# CG_BRANCH is checked out in all three repos, which have to match: they use
-# sibling path dependencies. It is not main-cg, because drasi-core main-cg
-# changed the DrasiLib API on 2026-12-21 and drasi-server main-cg has not
-# followed, so that pair does not compile. Switch back once it does.
+# drasi-server and test-infra follow main-cg, but drasi-core is pinned to a
+# main-cg commit (CORE_REF). The next core commit, 9ed99f853, replaced the
+# DrasiLib API that drasi-server main-cg still calls, so newer core does not
+# compile with it. Set CORE_REF to main-cg once drasi-server has followed.
+# Until then the nightly does not test new drasi-core commits.
 #
 # GitHub runs schedules only from the default branch, so this file has to be on
 # test-infra `main` to fire.
@@ -19,7 +19,7 @@
 # Results stay in this run (job summary and artifacts). They are not published
 # to drasi-project/test-results, where they would mix with the release trend.
 
-name: Nightly (computation graph)
+name: Nightly (main-cg)
 
 on:
   workflow_dispatch:
@@ -30,7 +30,8 @@ permissions:
   contents: read
 
 env:
-  CG_BRANCH: agentofreality-parallel-computation-graph-recovery
+  CG_BRANCH: main-cg
+  CORE_REF: 6f033a1c88c40446bf2cbcbd2d9f3e71103a9f97
 
 jobs:
   build:
@@ -58,7 +59,7 @@ jobs:
         uses: actions/checkout@v5
         with:
           repository: drasi-project/drasi-core
-          ref: ${{ env.CG_BRANCH }}
+          ref: ${{ env.CORE_REF }}
           path: drasi-core
 
       - name: Checkout drasi-server
@@ -271,10 +272,11 @@ jobs:
           shopt -s nullglob
           files=(summaries/*.json)
           {
-            echo "## Computation graph nightly: building_comfort"
+            echo "## main-cg nightly: building_comfort"
             echo
-            echo "- branch: \`$CG_BRANCH\`"
-            echo "- drasi-core: \`${CORE_SHA:-unknown}\`"
+            core_note=""
+            [[ "$CORE_REF" == "$CG_BRANCH" ]] || core_note=" (pinned, not the latest $CG_BRANCH)"
+            echo "- drasi-core: \`${CORE_SHA:-unknown}\`$core_note"
             echo "- drasi-server: \`${SERVER_SHA:-unknown}\`"
             echo "- test-infra: \`${TEST_INFRA_SHA:-unknown}\`"
             echo
