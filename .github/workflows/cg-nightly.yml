@@ -1,20 +1,25 @@
-# TEMPORARY: nightly building_comfort E2E and throughput run against `main-cg`.
+# TEMPORARY: nightly building_comfort E2E and throughput run against the
+# computation graph branches.
 #
-# Delete this file once main-cg merges into main in drasi-core, drasi-server
+# Delete this file once that work merges into main in drasi-core, drasi-server
 # and test-infra; nightly.yml covers main.
 #
-# GitHub runs schedules only from the default branch, so this file has to be on
-# test-infra `main` to fire. It checks out test-infra `main-cg` itself, because
-# only that branch's test framework matches the main-cg APIs.
+# CG_BRANCH is checked out in all three repos, which have to match: they use
+# sibling path dependencies. It is not main-cg, because drasi-core main-cg
+# changed the DrasiLib API on 2026-12-21 and drasi-server main-cg has not
+# followed, so that pair does not compile. Switch back once it does.
 #
-# Everything is built from source. The three repos use sibling path
-# dependencies, and drasi-core publishes its main-cg plugins (tag `drasi-cg`)
-# for macOS arm64 only, so there are none to download for a Linux runner.
+# GitHub runs schedules only from the default branch, so this file has to be on
+# test-infra `main` to fire.
+#
+# The plugins are built from source: drasi-core publishes its computation graph
+# plugins (tag `drasi-cg`) for macOS arm64 only, so there are none to download
+# for a Linux runner.
 #
 # Results stay in this run (job summary and artifacts). They are not published
 # to drasi-project/test-results, where they would mix with the release trend.
 
-name: Nightly (main-cg)
+name: Nightly (computation graph)
 
 on:
   workflow_dispatch:
@@ -25,11 +30,11 @@ permissions:
   contents: read
 
 env:
-  CG_BRANCH: main-cg
+  CG_BRANCH: agentofreality-parallel-computation-graph-recovery
 
 jobs:
   build:
-    name: Build main-cg
+    name: Build
     # Forks can start this by hand, but don't run it nightly.
     if: github.event_name != 'schedule' || github.repository == 'drasi-project/test-infra'
     runs-on: ubuntu-latest
@@ -94,7 +99,7 @@ jobs:
           echo "JQ_LIB_DIR=$(dirname "$(find /usr/lib -name libjq.so -print -quit)")" >> "$GITHUB_ENV"
 
       # No --locked for the server and test-service: their lockfiles record
-      # drasi-core's dependencies, so they go stale whenever core main-cg moves.
+      # drasi-core's dependencies, so they go stale whenever core moves.
       - name: Build drasi-server
         run: cargo build --release --manifest-path drasi-server/Cargo.toml --bin drasi-server
 
@@ -266,8 +271,9 @@ jobs:
           shopt -s nullglob
           files=(summaries/*.json)
           {
-            echo "## main-cg nightly: building_comfort"
+            echo "## Computation graph nightly: building_comfort"
             echo
+            echo "- branch: \`$CG_BRANCH\`"
             echo "- drasi-core: \`${CORE_SHA:-unknown}\`"
             echo "- drasi-server: \`${SERVER_SHA:-unknown}\`"
             echo "- test-infra: \`${TEST_INFRA_SHA:-unknown}\`"
