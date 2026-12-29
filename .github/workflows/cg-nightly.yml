@@ -16,6 +16,13 @@
 # plugins (tag `drasi-cg`) for macOS arm64 only, so there are none to download
 # for a Linux runner.
 #
+# Results are checked in two parts (e2e-test-framework/examples/cg_nightly):
+#   * Every run hashes the rows each query returned and compares them with
+#     hashes saved from a verified run.
+#   * A manual run with "verify" ticked logs every row and checks it against
+#     answers computed without Drasi. Do that after changing the workload or when
+#     a hash differs. It reports no throughput, because the logging slows it down.
+#
 # Results stay in this run (job summary and artifacts). They are not published
 # to drasi-project/test-results, where they would mix with the release trend.
 
@@ -23,6 +30,19 @@ name: Nightly (main-cg)
 
 on:
   workflow_dispatch:
+    inputs:
+      verify:
+        description: "Check every result instead of measuring throughput"
+        type: boolean
+        default: false
+      test_infra_repo:
+        description: "test-infra repository to test with (owner/name)"
+        required: false
+        default: drasi-project/test-infra
+      test_infra_ref:
+        description: "test-infra branch, tag or SHA"
+        required: false
+        default: main-cg
   schedule:
     - cron: "0 10 * * *"
 
@@ -31,6 +51,7 @@ permissions:
 
 env:
   CG_BRANCH: main-cg
+  TEST_INFRA_REPO: ${{ inputs.test_infra_repo || 'drasi-project/test-infra' }}
   CORE_REF: 6f033a1c88c40446bf2cbcbd2d9f3e71103a9f97
 
 jobs:
@@ -51,8 +72,8 @@ jobs:
       - name: Checkout test-infra
         uses: actions/checkout@v5
         with:
-          repository: drasi-project/test-infra
-          ref: ${{ env.CG_BRANCH }}
+          repository: ${{ env.TEST_INFRA_REPO }}
+          ref: ${{ inputs.test_infra_ref || env.CG_BRANCH }}
           path: test-infra
 
       - name: Checkout drasi-core
@@ -153,7 +174,7 @@ jobs:
       - name: Checkout test-infra
         uses: actions/checkout@v5
         with:
-          repository: drasi-project/test-infra
+          repository: ${{ env.TEST_INFRA_REPO }}
           ref: ${{ needs.build.outputs.test_infra_sha }}
 
       - name: Install runtime dependencies
@@ -184,10 +205,11 @@ jobs:
         id: test
         env:
           TIMEOUT_SECS: "1800"
-        run: bash e2e-test-framework/examples/building_comfort/run_variant.sh
+          MODE: ${{ inputs.verify && 'verify' || 'perf' }}
+        run: bash e2e-test-framework/examples/cg_nightly/run_variant.sh
 
       - name: Build result summary
-        if: always()
+        if: always() && !inputs.verify
         env:
           WORKFLOW_FILE: cg-nightly.yml
           RUNNER_LABEL: ubuntu-latest
@@ -240,7 +262,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Upload result summary
-        if: always()
+        if: always() && !inputs.verify
         uses: actions/upload-artifact@v6
         with:
           name: cg-summary-${{ matrix.variant }}
@@ -250,7 +272,7 @@ jobs:
   report:
     name: Throughput report
     needs: [build, building-comfort]
-    if: always() && needs.build.result != 'skipped'
+    if: always() && needs.build.result != 'skipped' && !inputs.verify
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -283,7 +305,7 @@ jobs:
             if (( ${#files[@]} == 0 )); then
               echo "No results: build finished with \`$BUILD_RESULT\`."
             else
-              echo "| Variant | Test | Determinism | building-comfort (results/s) | floor-agg (results/s) | End to end (changes/s) | End to end (s) |"
+              echo "| Variant | Test | Results match | building-comfort (results/s) | floor-agg (results/s) | End to end (changes/s) | End to end (s) |"
               echo "| --- | --- | --- | ---: | ---: | ---: | ---: |"
               jq -rs '
                 def rate($id): (.reactions[] | select(.reaction_id == $id) | .records_per_sec) // "n/a";
